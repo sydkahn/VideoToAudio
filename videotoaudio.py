@@ -412,10 +412,13 @@ class ProcessingWorker(QThread):
 
             self.log.emit(f"Source file: {source_file.name}")
 
-            with tempfile.TemporaryDirectory(
-                prefix="videotoaudio_",
-                dir=str(self.output_dir),
-            ) as temp_directory:
+            # Best-effort temp directory. On Windows, cleanup can fail if
+            # file handles are still open (e.g. on network drives). Wrap in
+            # try/finally so cleanup errors do not fail the whole job.
+            temp_directory = tempfile.mkdtemp(
+                prefix="videotoaudio_", dir=str(self.output_dir)
+            )
+            try:
                 temp_mp3 = Path(temp_directory) / "working_audio.mp3"
 
                 conversion_command = [
@@ -437,6 +440,15 @@ class ProcessingWorker(QThread):
                 segment_count = self.make_segments(
                     temp_mp3, filename_base
                 )
+            finally:
+                # Best-effort cleanup; log but do not raise on failure.
+                try:
+                    shutil.rmtree(temp_directory, ignore_errors=True)
+                except Exception as cleanup_error:
+                    self.log.emit(
+                        f"WARNING: Could not clean up temp files: "
+                        f"{cleanup_error}"
+                    )
 
             self.progress.emit(100)
             self.finished_ok.emit(
