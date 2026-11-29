@@ -1,0 +1,70 @@
+# VideoToAudio — project-generated and third-party binary files
+# Do not commit downloaded media, generated MP3s, virtual env, or the yt-dlp executable.
+
+# Downloaded source media (videos/audio)
+Downloads/
+
+# Generated MP3 output segments
+Output/
+
+# Python virtual environment
+.venv/
+
+# Third-party executable binary (download separately from yt-dlp releases)
+downloader/yt-dlp.exe
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environment markers
+venv/
+ENV/
+env/
+
+# IDE and editor artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Thumbs.db
+Thumbs.db
+
+# Temporary and log files
+*.log
+*.tmp
+*.temp
+*.ytdl
+*.part
+temp/
+*.pyc
+__pycache__/
+
+# OS generated files
+Desktop.ini
+
+# Non-project local directories (personal/session data)
+.History/
+medical/
+opencode/
+vitals/
+
+# Private project notes — keep local only, never commit
+VideoToAudio-Project-Notes.md
