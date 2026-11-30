@@ -23,7 +23,7 @@ This project was created to make LibriVox audiobooks easier to use on devices th
 ## Features
 
 - **Download & Process:** Enter a media URL; `yt-dlp` downloads the best available audio stream.
-- **Download Video:** Download the full video file (not audio-only) from a URL, with quality options from best down to 480p, and an optional short file name to avoid ridiculous long YouTube titles.
+- **Download Video:** Download the full video file (not audio-only) from a URL, with quality options from best down to 480p, and an optional short file name to avoid ridiculous long titles.
 - **Process Existing File:** Select a local video or audio file.
 - **Silence-aware splitting:** FFmpeg detects quiet sections. The application looks for a quiet section near each target segment boundary.
 - **Adjustable MP3 quality:** 128, 192, 256, or 320 kbps (192 kbps is the default).
@@ -213,9 +213,9 @@ The file picker includes common formats such as MP4, WebM, MKV, MOV, AVI, MP3, M
 ### Download a video file
 
 1. Open the **Download Video** tab.
-2. Paste the media URL (for example, a YouTube video) into the URL field.
+2. Paste the media URL into the URL field.
 3. Choose a quality: Best quality, 1080p, 720p, or 480p.
-4. Optionally enter a **Short file name** to keep long YouTube titles from becoming the file name. Leave blank to use the video's original title.
+4. Optionally enter a **Short file name** to keep long titles from becoming the file name. Leave blank to use the video's original title.
 5. Confirm the output folder.
 6. Click **Download Video**.
 7. Follow progress and messages in the Activity Log.

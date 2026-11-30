@@ -617,7 +617,7 @@ class VideoToAudio(QMainWindow):
         download_layout.addWidget(QLabel("Video URL:"))
 
         self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText("Paste a YouTube URL here")
+        self.url_input.setPlaceholderText("Paste a media URL here")
         download_layout.addWidget(self.url_input)
 
         self.download_button = QPushButton("Download and Process")
@@ -664,7 +664,7 @@ class VideoToAudio(QMainWindow):
 
         self.video_url_input = QLineEdit()
         self.video_url_input.setPlaceholderText(
-            "Paste a YouTube or other video URL here"
+            "Paste a media or video URL here"
         )
         video_download_layout.addWidget(self.video_url_input)
 
@@ -702,7 +702,7 @@ class VideoToAudio(QMainWindow):
             "Optional — e.g. My_Video (leave blank to use the source title)"
         )
         self.video_output_name_input.setToolTip(
-            "Keeps ridiculous long YouTube titles from becoming the file name. "
+            "Keeps ridiculous long titles from becoming the file name. "
             "Leave blank to use the video's original title."
         )
         video_name_row.addWidget(self.video_output_name_input)
