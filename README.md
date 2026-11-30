@@ -16,13 +16,18 @@ It can also process an audio or video file that is already on the computer.
 
 The application is intended for Windows 10/11. It was developed and tested in a Windows 11 environment with Python 3.12.
 
+## Why this project exists
+
+This project was created to make LibriVox audiobooks easier to use on devices that play MP3 tracks one at a time, such as car stereos and older MP3 players. LibriVox offers free public-domain audiobooks, but their recordings are often delivered as one very long file per book. VideoToAudio downloads (or takes) that media, extracts the audio, and splits it into numbered MP3 tracks at quiet points — so each chapter or section becomes its own track that plays in order and is easy to navigate.
+
 ## Features
 
 - **Download & Process:** Enter a media URL; `yt-dlp` downloads the best available audio stream.
+- **Download Video:** Download the full video file (not audio-only) from a URL, with quality options from best down to 480p, and an optional short file name to avoid ridiculous long YouTube titles.
 - **Process Existing File:** Select a local video or audio file.
 - **Silence-aware splitting:** FFmpeg detects quiet sections. The application looks for a quiet section near each target segment boundary.
 - **Adjustable MP3 quality:** 128, 192, 256, or 320 kbps (192 kbps is the default).
-- **Adjustable segment length:** 1–180 minutes (10 minutes is the default).
+- **Adjustable segment length:** 0–180 minutes (10 minutes is the default). Set to **0** to save the whole file as a single MP3 with no splitting.
 - **Adjustable silence detection:** Threshold, minimum silence duration, and search window.
 - **Short output names:** Supply a short base name such as `House_Mix`; tracks are named `House_Mix_001.mp3`, `House_Mix_002.mp3`, and so on.
 - **Output folder selection**, progress indicator, and activity log.
@@ -32,7 +37,7 @@ The application is intended for Windows 10/11. It was developed and tested in a 
 | Setting | Default |
 |---|---:|
 | MP3 bitrate | 192 kbps |
-| Segment length | 10 minutes |
+| Segment length | 10 minutes (set to 0 for no splitting — whole file saved as one MP3) |
 | Silence threshold | -35 dB |
 | Minimum silence | 1.5 seconds |
 | Search window around target cut | ±60 seconds |
@@ -205,6 +210,17 @@ If you cloned the repository somewhere else, use that folder instead of `H:\Vide
 
 The file picker includes common formats such as MP4, WebM, MKV, MOV, AVI, MP3, M4A, AAC, WAV, FLAC, and Opus. Actual input support depends on the codecs available in the installed FFmpeg build.
 
+### Download a video file
+
+1. Open the **Download Video** tab.
+2. Paste the media URL (for example, a YouTube video) into the URL field.
+3. Choose a quality: Best quality, 1080p, 720p, or 480p.
+4. Optionally enter a **Short file name** to keep long YouTube titles from becoming the file name. Leave blank to use the video's original title.
+5. Confirm the output folder.
+6. Click **Download Video**.
+7. Follow progress and messages in the Activity Log.
+8. Find the finished video file in the selected output folder.
+
 ### Output filenames and folder organization
 
 MP3 segments are saved in the Output Subfolder inside the selected Output
@@ -283,6 +299,7 @@ No open-source license has been selected yet. Until a license is added, the sour
 
 - **Syd Kahn** — project owner, direction, testing, and feedback.
 - **ChatGPT (OpenAI)** — collaborative assistance with design, implementation, debugging, and project documentation.
+- **LibriVox** — the inspiration for this project: free public-domain audiobooks delivered as long recordings that benefit from being split into numbered MP3 tracks.
 - **yt-dlp** — media downloading.
 - **FFmpeg** — audio conversion, probing, and silence detection.
 - **Qt for Python (PySide6)** — desktop user interface.
