@@ -214,7 +214,6 @@ class ProcessingWorker(QThread):
 
     def make_segments(self, filename, base_name):
         duration = self.get_duration(filename)
-        silences = self.detect_silences(filename)
 
         target_length = self.segment_minutes * 60
         search_window = self.search_seconds
@@ -222,33 +221,40 @@ class ProcessingWorker(QThread):
         cut_points = []
         current_position = 0.0
 
-        while current_position + target_length < duration:
-            target = current_position + target_length
-            candidates = []
+        if target_length > 0:
+            silences = self.detect_silences(filename)
 
-            for start_time, end_time in silences:
-                midpoint = (start_time + end_time) / 2
+            while current_position + target_length < duration:
+                target = current_position + target_length
+                candidates = []
 
-                if (
-                    midpoint > current_position + 30
-                    and abs(midpoint - target) <= search_window
-                ):
-                    candidates.append(midpoint)
+                for start_time, end_time in silences:
+                    midpoint = (start_time + end_time) / 2
 
-            if candidates:
-                cut_point = min(
-                    candidates,
-                    key=lambda value: abs(value - target),
-                )
-            else:
-                cut_point = target
+                    if (
+                        midpoint > current_position + 30
+                        and abs(midpoint - target) <= search_window
+                    ):
+                        candidates.append(midpoint)
 
-            cut_points.append(cut_point)
-            current_position = cut_point
+                if candidates:
+                    cut_point = min(
+                        candidates,
+                        key=lambda value: abs(value - target),
+                    )
+                else:
+                    cut_point = target
+
+                cut_points.append(cut_point)
+                current_position = cut_point
 
         boundaries = [0.0] + cut_points + [duration]
         total_segments = len(boundaries) - 1
 
+        if target_length <= 0:
+            self.log.emit(
+                "Segment length is 0 — saving the whole file without splitting."
+            )
         self.log.emit(f"Preparing {total_segments} MP3 segments...")
 
         for index in range(total_segments):
@@ -461,6 +467,123 @@ class ProcessingWorker(QThread):
             self.failed.emit(str(error))
 
 
+class DownloadWorker(QThread):
+    """Worker that downloads a video file (not audio-only) via yt-dlp."""
+
+    log = Signal(str)
+    progress = Signal(int)
+    finished_ok = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, url, output_dir, quality="best", short_name=""):
+        super().__init__()
+        self.url = url.strip()
+        self.output_dir = Path(output_dir)
+        self.quality = quality
+        self.short_name = short_name.strip()
+
+    def run(self):
+        try:
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+
+            if not YTDLP.is_file():
+                raise RuntimeError(f"Could not find yt-dlp here:\n{YTDLP}")
+
+            # Format selector: prefer best video+audio, fall back to best.
+            if self.quality == "best":
+                fmt = "bestvideo+bestaudio/best"
+            elif self.quality == "1080p":
+                fmt = ("bestvideo[height<=1080]+bestaudio/"
+                       "best[height<=1080]/best")
+            elif self.quality == "720p":
+                fmt = ("bestvideo[height<=720]+bestaudio/"
+                       "best[height<=720]/best")
+            elif self.quality == "480p":
+                fmt = ("bestvideo[height<=480]+bestaudio/"
+                       "best[height<=480]/best")
+            else:
+                fmt = "best"
+
+            output_template = str(self.output_dir / "%(title).200B.%(ext)s")
+
+            if self.short_name:
+                safe_name = re.sub(r"[^A-Za-z0-9]+", "_", self.short_name)
+                safe_name = safe_name.strip("_")[:60].rstrip("_")
+                if not safe_name:
+                    safe_name = "video"
+                output_template = str(self.output_dir / f"{safe_name}.%(ext)s")
+
+            command = [
+                str(YTDLP),
+                "--no-playlist",
+                "--newline",
+                "--print", "after_move:filepath",
+                "-f", fmt,
+                "-o", output_template,
+                self.url,
+            ]
+
+            self.log.emit("Downloading video...")
+
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+
+            output_lines = []
+            for line in process.stdout:
+                line = line.rstrip()
+                if line:
+                    output_lines.append(line)
+                    self.log.emit(line)
+
+            process.wait()
+
+            if process.returncode != 0:
+                details = "\n".join(output_lines[-20:])
+                raise RuntimeError(f"Download failed.\n\n{details}")
+
+            # Locate the downloaded file from yt-dlp's printed path.
+            source_file = None
+            for line in reversed(output_lines):
+                candidate = Path(line.strip().strip('"'))
+                if candidate.is_file():
+                    source_file = candidate
+                    break
+
+            # Fallback: newest completed file in the output directory.
+            if source_file is None:
+                candidates = [
+                    path for path in self.output_dir.iterdir()
+                    if path.is_file()
+                    and not path.name.endswith((".part", ".ytdl", ".temp"))
+                ]
+                if candidates:
+                    source_file = max(
+                        candidates, key=lambda path: path.stat().st_mtime
+                    )
+
+            if source_file is None:
+                raise RuntimeError(
+                    "Download finished, but no file could be found in:\n"
+                    f"{self.output_dir}"
+                )
+
+            self.progress.emit(100)
+            self.finished_ok.emit(
+                "Video download finished!\n\n"
+                f"Saved to:\n{source_file}"
+            )
+
+        except Exception as error:
+            self.failed.emit(str(error))
+
+
 class VideoToAudio(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -531,6 +654,67 @@ class VideoToAudio(QMainWindow):
 
         self.tabs.addTab(video_tab, "Process Existing File")
 
+        # Download video tab
+        video_download_tab = QWidget()
+        video_download_layout = QVBoxLayout(video_download_tab)
+
+        video_download_layout.addWidget(
+            QLabel("Video URL to download:")
+        )
+
+        self.video_url_input = QLineEdit()
+        self.video_url_input.setPlaceholderText(
+            "Paste a YouTube or other video URL here"
+        )
+        video_download_layout.addWidget(self.video_url_input)
+
+        # Quality
+        quality_row = QHBoxLayout()
+        quality_row.addWidget(QLabel("Quality:"))
+        self.video_quality = QComboBox()
+        self.video_quality.addItem("Best quality", "best")
+        self.video_quality.addItem("1080p", "1080p")
+        self.video_quality.addItem("720p", "720p")
+        self.video_quality.addItem("480p", "480p")
+        self.video_quality.setCurrentIndex(0)
+        quality_row.addWidget(self.video_quality)
+        quality_row.addStretch()
+        video_download_layout.addLayout(quality_row)
+
+        # Output folder
+        video_output_row = QHBoxLayout()
+        video_output_row.addWidget(QLabel("Save to folder:"))
+
+        self.video_output_input = QLineEdit(str(DEFAULT_OUTPUT_DIR))
+        video_output_browse_button = QPushButton("Browse...")
+        video_output_browse_button.clicked.connect(self.browse_video_output)
+
+        video_output_row.addWidget(self.video_output_input)
+        video_output_row.addWidget(video_output_browse_button)
+        video_download_layout.addLayout(video_output_row)
+
+        # Optional short name for the downloaded video file.
+        video_name_row = QHBoxLayout()
+        video_name_row.addWidget(QLabel("Short file name (optional):"))
+        self.video_output_name_input = QLineEdit()
+        self.video_output_name_input.setMaxLength(60)
+        self.video_output_name_input.setPlaceholderText(
+            "Optional — e.g. My_Video (leave blank to use the source title)"
+        )
+        self.video_output_name_input.setToolTip(
+            "Keeps ridiculous long YouTube titles from becoming the file name. "
+            "Leave blank to use the video's original title."
+        )
+        video_name_row.addWidget(self.video_output_name_input)
+        video_download_layout.addLayout(video_name_row)
+
+        self.video_download_button = QPushButton("Download Video")
+        self.video_download_button.clicked.connect(self.start_download_video)
+        video_download_layout.addWidget(self.video_download_button)
+        video_download_layout.addStretch()
+
+        self.tabs.addTab(video_download_tab, "Download Video")
+
         # Short output name
         name_row = QHBoxLayout()
         name_row.addWidget(QLabel("Short name for MP3 files:"))
@@ -600,8 +784,12 @@ class VideoToAudio(QMainWindow):
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("Segment length (minutes):"))
         self.minutes = QSpinBox()
-        self.minutes.setRange(1, 180)
+        self.minutes.setRange(0, 180)
         self.minutes.setValue(10)
+        self.minutes.setToolTip(
+            "Length of each MP3 segment in minutes. Set to 0 to save the "
+            "whole file without splitting."
+        )
         row1.addWidget(self.minutes)
         row1.addStretch()
         settings_layout.addLayout(row1)
@@ -708,6 +896,16 @@ class VideoToAudio(QMainWindow):
         if folder:
             self.output_input.setText(folder)
 
+    def browse_video_output(self):
+        folder = QFileDialog.getExistingDirectory(
+            self,
+            "Select Output Folder",
+            self.video_output_input.text(),
+        )
+
+        if folder:
+            self.video_output_input.setText(folder)
+
     def update_resolved_output_path(self):
         """Refresh the displayed final output path label."""
         main_output = self.output_input.text().strip()
@@ -808,9 +1006,57 @@ class VideoToAudio(QMainWindow):
         self.worker.failed.connect(self.processing_failed)
         self.worker.start()
 
-    def enable_buttons(self):
+    def start_download_video(self):
+        url = self.video_url_input.text().strip()
+
+        if not url:
+            QMessageBox.warning(
+                self, "Missing URL", "Please enter a video URL."
+            )
+            return
+
+        if not YTDLP.is_file():
+            QMessageBox.critical(
+                self, "Missing yt-dlp", f"Could not find:\n{YTDLP}"
+            )
+            return
+
+        output_folder = self.video_output_input.text().strip()
+        if not output_folder:
+            QMessageBox.warning(
+                self, "Missing Output Folder",
+                "Please choose an output folder.",
+            )
+            return
+
+        self.log_box.clear()
+        self.progress_bar.setValue(0)
+        self.download_button.setEnabled(False)
+        self.process_button.setEnabled(False)
+        self.video_download_button.setEnabled(False)
+        self.statusBar().showMessage("Downloading video...")
+
+        self.worker = DownloadWorker(
+            url=url,
+            output_dir=output_folder,
+            quality=self.video_quality.currentData(),
+            short_name=self.video_output_name_input.text(),
+        )
+
+        self.worker.log.connect(self.write_log)
+        self.worker.progress.connect(self.progress_bar.setValue)
+        self.worker.finished_ok.connect(self.processing_finished)
+        self.worker.failed.connect(self.processing_failed)
+        self.worker.finished.connect(
+            lambda: self.enable_buttons(include_video_download=True)
+        )
+        self.worker.start()
+
+    def enable_buttons(self, include_video_download=False):
         self.download_button.setEnabled(True)
         self.process_button.setEnabled(True)
+        if include_video_download:
+            self.video_download_button.setEnabled(True)
 
     def processing_finished(self, message):
         self.enable_buttons()
